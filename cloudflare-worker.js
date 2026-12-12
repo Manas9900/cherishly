@@ -61,18 +61,38 @@ export default {
 
         const ext = file.name ? file.name.split('.').pop() : 'jpg';
         const key = `photos/${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${ext}`;
+        const fileContentType = file.type || 'image/jpeg';
 
+        let stored = false;
         if (env.PHOTOS_BUCKET) {
-          await env.PHOTOS_BUCKET.put(key, file.stream(), {
-            httpMetadata: {
-              contentType: file.type || 'image/jpeg',
-              cacheControl: 'public, max-age=1209600' // 14 days cache
-            },
-            customMetadata: {
-              uploadedAt: new Date().toISOString(),
-              expiresAt: new Date(Date.now() + 14 * 86400 * 1000).toISOString()
-            }
+          try {
+            await env.PHOTOS_BUCKET.put(key, file.stream(), {
+              httpMetadata: {
+                contentType: fileContentType,
+                cacheControl: 'public, max-age=1209600' // 14 days cache
+              },
+              customMetadata: {
+                uploadedAt: new Date().toISOString(),
+                expiresAt: new Date(Date.now() + 14 * 86400 * 1000).toISOString()
+              }
+            });
+            stored = true;
+          } catch (r2Err) {
+            console.warn('R2 photo upload failed, falling back to KV:', r2Err.message);
+          }
+        }
+
+        if (!stored && env.WISHES_KV) {
+          const buf = await file.arrayBuffer();
+          await env.WISHES_KV.put(`media:${key}`, buf, {
+            expirationTtl: 14 * 86400,
+            metadata: { contentType: fileContentType }
           });
+          stored = true;
+        }
+
+        if (!stored) {
+          return jsonRes({ success: false, error: 'No active storage binding (enable R2 or bind WISHES_KV)' }, 500);
         }
 
         const publicUrl = `${url.origin}/${key}`;
@@ -136,17 +156,36 @@ export default {
 
         const key = `photos/voices/${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${ext}`;
 
+        let stored = false;
         if (env.PHOTOS_BUCKET) {
-          await env.PHOTOS_BUCKET.put(key, file.stream(), {
-            httpMetadata: {
-              contentType: detectedContentType,
-              cacheControl: 'public, max-age=1209600' // 14 days cache
-            },
-            customMetadata: {
-              uploadedAt: new Date().toISOString(),
-              expiresAt: new Date(Date.now() + 14 * 86400 * 1000).toISOString()
-            }
+          try {
+            await env.PHOTOS_BUCKET.put(key, file.stream(), {
+              httpMetadata: {
+                contentType: detectedContentType,
+                cacheControl: 'public, max-age=1209600' // 14 days cache
+              },
+              customMetadata: {
+                uploadedAt: new Date().toISOString(),
+                expiresAt: new Date(Date.now() + 14 * 86400 * 1000).toISOString()
+              }
+            });
+            stored = true;
+          } catch (r2Err) {
+            console.warn('R2 voice upload failed, falling back to KV:', r2Err.message);
+          }
+        }
+
+        if (!stored && env.WISHES_KV) {
+          const buf = await file.arrayBuffer();
+          await env.WISHES_KV.put(`media:${key}`, buf, {
+            expirationTtl: 14 * 86400,
+            metadata: { contentType: detectedContentType }
           });
+          stored = true;
+        }
+
+        if (!stored) {
+          return jsonRes({ success: false, error: 'No active storage binding (enable R2 or bind WISHES_KV)' }, 500);
         }
 
         const publicUrl = `${url.origin}/${key}`;
@@ -168,25 +207,39 @@ export default {
     }
 
     // -------------------------------------------------------------
-    // 2. SERVE PHOTOS FROM R2 WITH FULL CORS
+    // 2. SERVE PHOTOS & AUDIO FROM R2 OR KV WITH FULL CORS
     // -------------------------------------------------------------
     if (pathname.startsWith('/photos/') && request.method === 'GET') {
       const key = pathname.substring(1);
-      if (!env.PHOTOS_BUCKET) {
-        return new Response('R2 bucket not bound', { status: 500 });
+
+      if (env.PHOTOS_BUCKET) {
+        try {
+          const object = await env.PHOTOS_BUCKET.get(key);
+          if (object) {
+            const headers = new Headers();
+            object.writeHttpMetadata(headers);
+            headers.set('etag', object.httpEtag);
+            headers.set('Access-Control-Allow-Origin', '*');
+            headers.set('Cache-Control', 'public, max-age=1209600');
+            return new Response(object.body, { headers });
+          }
+        } catch (r2Err) {
+          console.warn('R2 read fallback to KV:', r2Err.message);
+        }
       }
 
-      const object = await env.PHOTOS_BUCKET.get(key);
-      if (!object) {
-        return new Response('Photo expired after 14 days or not found', { status: 404 });
+      if (env.WISHES_KV) {
+        const kvObj = await env.WISHES_KV.getWithMetadata(`media:${key}`, { type: 'arrayBuffer' });
+        if (kvObj && kvObj.value) {
+          const headers = new Headers();
+          headers.set('Content-Type', (kvObj.metadata && kvObj.metadata.contentType) || 'application/octet-stream');
+          headers.set('Access-Control-Allow-Origin', '*');
+          headers.set('Cache-Control', 'public, max-age=1209600');
+          return new Response(kvObj.value, { headers });
+        }
       }
 
-      const headers = new Headers();
-      object.writeHttpMetadata(headers);
-      headers.set('etag', object.httpEtag);
-      headers.set('Access-Control-Allow-Origin', '*');
-      headers.set('Cache-Control', 'public, max-age=1209600');
-      return new Response(object.body, { headers });
+      return new Response('Photo expired after 14 days or not found', { status: 404 });
     }
 
     // -------------------------------------------------------------
