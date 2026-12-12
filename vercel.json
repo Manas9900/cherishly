@@ -1,5 +1,5 @@
 {
-  "cleanUrls": true,
+  "cleanUrls": false,
   "redirects": [
     {
       "source": "/cherishly-in.vercel.app/(.*)",
@@ -35,7 +35,27 @@
   "rewrites": [
     {
       "source": "/s/(.*)",
-      "destination": "/s"
+      "destination": "/s/index.html"
+    },
+    {
+      "source": "/s",
+      "destination": "/s/index.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/privacy.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/terms.html"
+    },
+    {
+      "source": "/refund-policy",
+      "destination": "/refund-policy.html"
+    },
+    {
+      "source": "/shipping-policy",
+      "destination": "/shipping-policy.html"
     }
   ]
 }
