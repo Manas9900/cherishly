@@ -15,6 +15,7 @@
 
   // Global tracking of all audio instances across all templates (both in-memory new Audio() and DOM <audio>)
   var allAudioInstances = new Set();
+  var activeDedicatedStoppers = new Set();
   var isDedicatedAudioPlaying = false;
   var currentlyActiveDedicatedAudio = null;
 
@@ -22,10 +23,13 @@
     HTMLMediaElement.prototype.__omPlayIntercepted = true;
     var originalPlay = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
-      allAudioInstances.add(this);
-      if (isDedicatedAudioPlaying && this !== currentlyActiveDedicatedAudio && !this.__omIsDedicatedAudio) {
-        this.__omWasPlaying = true;
-        return Promise.resolve();
+      var isAudioEl = this && this.tagName === 'AUDIO';
+      if (isAudioEl) {
+        allAudioInstances.add(this);
+        if (isDedicatedAudioPlaying && this !== currentlyActiveDedicatedAudio && !this.__omIsDedicatedAudio) {
+          this.__omWasPlaying = true;
+          return Promise.resolve();
+        }
       }
       return originalPlay.apply(this, arguments);
     };
@@ -418,7 +422,7 @@
   }
 
   // Audio Ducking Manager: cleanly pauses and resumes all background music
-  function duckBackgroundMusic(shouldDuck, currentAudio) {
+  function duckBackgroundMusic(shouldDuck, currentAudio, skipResume) {
     if (shouldDuck) {
       isDedicatedAudioPlaying = true;
       currentlyActiveDedicatedAudio = currentAudio;
@@ -430,15 +434,19 @@
       }
     }
 
+    if (typeof window._omBdayDuck === 'function') {
+      try { window._omBdayDuck(!!shouldDuck, !!skipResume); } catch (e) {}
+    }
+
     var audios = getAllAudios();
     audios.forEach(function (a) {
-      if (a !== currentAudio && !a.__omIsDedicatedAudio) {
+      if (a !== currentAudio && !a.__omIsDedicatedAudio && a !== window._omBdayBgm) {
         if (shouldDuck) {
           if (!a.paused) {
             a.__omWasPlaying = true;
             try { a.pause(); } catch (e) {}
           }
-        } else {
+        } else if (!skipResume) {
           if (a.__omWasPlaying) {
             a.__omWasPlaying = false;
             try {
@@ -448,6 +456,8 @@
               }
             } catch (e) {}
           }
+        } else {
+          a.__omWasPlaying = false;
         }
       }
     });
@@ -457,14 +467,14 @@
       try { window._0x4a00a7.duck('vnote', shouldDuck); } catch (e) {}
     }
 
-    // Support Birthday BGM controller if present
-    if (window._omBdayBgm && window._omBdayBgm !== currentAudio) {
+    // Fallback Birthday BGM controller if _omBdayDuck isn't bound
+    if (typeof window._omBdayDuck !== 'function' && window._omBdayBgm && window._omBdayBgm !== currentAudio) {
       if (shouldDuck) {
         if (!window._omBdayBgm.paused) {
           window._omBdayBgm.__omWasPlaying = true;
           try { window._omBdayBgm.pause(); } catch(e){}
         }
-      } else {
+      } else if (!skipResume) {
         if (window._omBdayBgm.__omWasPlaying) {
           window._omBdayBgm.__omWasPlaying = false;
           try {
@@ -472,6 +482,8 @@
             if (bp && typeof bp.catch === 'function') bp.catch(function(){});
           } catch(e){}
         }
+      } else {
+        window._omBdayBgm.__omWasPlaying = false;
       }
     }
   }
@@ -579,15 +591,16 @@
     var prevMetaEl = container.querySelector('#om-as-prev-meta');
     var prevDelBtn = container.querySelector('#om-as-prev-del');
 
-    function stopActiveAudio() {
+    function stopActiveAudio(opts) {
       if (activeAudio) {
         activeAudio.pause();
         activeAudio = null;
       }
-      duckBackgroundMusic(false);
+      duckBackgroundMusic(false, null, opts && opts.skipResume);
       if (previewCard) previewCard.classList.remove('is-playing');
       if (prevPlayBtn) prevPlayBtn.innerHTML = '&#9654;';
     }
+    activeDedicatedStoppers.add(stopActiveAudio);
 
     function switchMode(mode) {
       stopActiveAudio();
@@ -629,12 +642,14 @@
       if (!activeAudio || activeAudio.src !== currentData.url) {
         stopActiveAudio();
         activeAudio = new Audio(currentData.url);
+        activeAudio.__omIsDedicatedAudio = true;
         activeAudio.addEventListener('ended', function () {
           stopActiveAudio();
         });
       }
 
       if (activeAudio.paused) {
+        try { activeAudio.muted = !!window.__omMuted; } catch (errM) {}
         duckBackgroundMusic(true, activeAudio);
         activeAudio.play().then(function () {
           prevPlayBtn.innerHTML = '&#10074;&#10074;';
@@ -937,19 +952,22 @@
     var cardEl = container.querySelector('#om-as-recip-card');
     var statusEl = container.querySelector('#om-as-recip-status');
     var audio = new Audio(audioUrl);
+    audio.__omIsDedicatedAudio = true;
 
-    function stopPlayback() {
+    function stopPlayback(opts) {
       audio.pause();
       playBtn.innerHTML = '&#9654;';
       showcaseEl.classList.remove('is-playing');
       cardEl.classList.remove('is-playing');
       statusEl.textContent = 'Tap to play';
-      duckBackgroundMusic(false, audio);
+      duckBackgroundMusic(false, audio, opts && opts.skipResume);
     }
+    activeDedicatedStoppers.add(stopPlayback);
 
     playBtn.addEventListener('click', function (e) {
       e.stopPropagation();
       if (audio.paused) {
+        try { audio.muted = !!window.__omMuted; } catch (errM) {}
         duckBackgroundMusic(true, audio);
         audio.play().then(function () {
           playBtn.innerHTML = '&#10074;&#10074;';
@@ -1040,11 +1058,36 @@
 
   document.addEventListener('click', handleInlineSongClick, true);
 
+  function stopAllDedicated(opts) {
+    activeDedicatedStoppers.forEach(function (fn) {
+      try { fn(opts); } catch (e) {}
+    });
+    if (globalInlineAudio && !globalInlineAudio.paused) {
+      try { globalInlineAudio.pause(); } catch (e) {}
+    }
+    if (activeAudioBtn) {
+      activeAudioBtn.innerHTML = activeAudioBtn.dataset.origText || '▶ Play our song 🎵';
+    }
+    duckBackgroundMusic(false, null, opts && opts.skipResume);
+  }
+
+  function setDedicatedMuted(muted) {
+    window.__omMuted = !!muted;
+    if (currentlyActiveDedicatedAudio) {
+      try { currentlyActiveDedicatedAudio.muted = !!muted; } catch (e) {}
+    }
+    if (globalInlineAudio) {
+      try { globalInlineAudio.muted = !!muted; } catch (e) {}
+    }
+  }
+
   // Export to window
   window.CherishlyAudioSuite = {
     initBuilder: initVoiceAndSongBuilder,
     renderRecipient: renderRecipientShowcase,
-    duckBackgroundMusic: duckBackgroundMusic
+    duckBackgroundMusic: duckBackgroundMusic,
+    stopAllDedicated: stopAllDedicated,
+    setMuted: setDedicatedMuted
   };
 
 })(window, document);

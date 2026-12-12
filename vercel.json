@@ -30,6 +30,46 @@
       "source": "/cherishly.in",
       "destination": "/",
       "permanent": false
+    },
+    {
+      "source": "/birthday",
+      "destination": "/birthday/",
+      "permanent": false
+    },
+    {
+      "source": "/anniversary",
+      "destination": "/anniversary/",
+      "permanent": false
+    },
+    {
+      "source": "/apology",
+      "destination": "/apology/",
+      "permanent": false
+    },
+    {
+      "source": "/friendship",
+      "destination": "/friendship/",
+      "permanent": false
+    },
+    {
+      "source": "/girlfriend",
+      "destination": "/girlfriend/",
+      "permanent": false
+    },
+    {
+      "source": "/puzzle",
+      "destination": "/puzzle/",
+      "permanent": false
+    },
+    {
+      "source": "/surprise",
+      "destination": "/surprise/",
+      "permanent": false
+    },
+    {
+      "source": "/rakshabandhan",
+      "destination": "/rakshabandhan/",
+      "permanent": false
     }
   ],
   "rewrites": [
