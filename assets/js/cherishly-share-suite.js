@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Cherishly Compact & Responsive Interactive Share Suite
  * Optimized to fit 100% on any mobile screen without cutting out.
  * Features:
@@ -54,6 +54,72 @@
     return 'anniversary';
   }
 
+  function isRecipientMode() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.has('d') || params.has('wish') || window.location.pathname.includes('/s/');
+    } catch (e) {
+      return window.location.search.includes('d=') ||
+             window.location.search.includes('wish=') ||
+             window.location.pathname.includes('/s/');
+    }
+  }
+
+  function trackGrowthEvent(fbEvent, fbParams, gaEvent, gaParams, isCustomFb) {
+    try {
+      if (typeof window.fbq === 'function' && fbEvent) {
+        const method = isCustomFb ? 'trackCustom' : 'track';
+        if (fbParams && fbParams._eventID) {
+          const eid = fbParams._eventID;
+          const cleanParams = Object.assign({}, fbParams);
+          delete cleanParams._eventID;
+          window.fbq(method, fbEvent, cleanParams, { eventID: eid });
+        } else {
+          window.fbq(method, fbEvent, fbParams || {});
+        }
+      }
+    } catch (e) {}
+    try {
+      if (typeof window.gtag === 'function' && gaEvent) {
+        window.gtag('event', gaEvent, gaParams || {});
+      }
+    } catch (e) {}
+  }
+
+  // Track builder ViewContent once on load
+  (function fireInitialBuilderTracking() {
+    if (isRecipientMode()) return;
+    const cat = detectCategory();
+    if (window.location.pathname.toLowerCase().includes('/rakshabandhan')) return;
+    if (window._chTrackedViewContent) return;
+    window._chTrackedViewContent = true;
+    trackGrowthEvent('ViewContent', {
+      content_name: cat,
+      content_category: 'occasion_builder',
+      value: 49.00,
+      currency: 'INR'
+    }, 'view_item', {
+      currency: 'INR',
+      value: 49.00,
+      items: [{ item_id: cat, item_name: cat, price: 49.00, quantity: 1 }]
+    });
+  })();
+
+  function trackAddToCartOnce() {
+    if (isRecipientMode() || isAdmin() || window._chTrackedAddToCart) return;
+    window._chTrackedAddToCart = true;
+    const cat = detectCategory();
+    trackGrowthEvent('AddToCart', {
+      content_name: cat,
+      content_type: 'product',
+      value: 49.00,
+      currency: 'INR'
+    }, 'add_to_cart', {
+      currency: 'INR',
+      value: 49.00,
+      items: [{ item_id: cat, item_name: cat, price: 49.00, quantity: 1 }]
+    });
+  }
   // Clear sticky flags so reopening website does not auto-pop the share modal
   function resetStickyOrderState() {
     try {
@@ -102,9 +168,7 @@
 
   // Forcibly close share modal if page is freshly visited (user didn't just generate in this session)
   function closeStuckModalsOnLoad() {
-    const isRecipient = window.location.search.includes('?d=') || 
-                        window.location.search.includes('?wish=') || 
-                        window.location.pathname.includes('/s/');
+    const isRecipient = isRecipientMode();
 
     if (isRecipient) {
       document.documentElement.setAttribute('data-om-recipient', '1');
@@ -148,6 +212,7 @@
         unlockModal.style.display = 'flex';
         unlockModal.classList.add('is-open');
         injectAdminIntoModals();
+        trackAddToCartOnce();
       }
     }
   }, true);
@@ -427,6 +492,178 @@
       transition: all 0.25s ease-out;
       z-index: 999999;
       white-space: nowrap;
+    }
+    /* Printable QR Card Button */
+    .om-ss-btn-qr {
+      width: 100%;
+      background: linear-gradient(135deg, #242038 0%, #1A1A2E 100%);
+      color: #FFF;
+      box-shadow: 0 4px 12px rgba(26, 26, 46, 0.22);
+      margin-bottom: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+    }
+
+    /* QR Card Preview Modal */
+    .om-qr-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 12, 25, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000010;
+      padding: 16px;
+    }
+    .om-qr-box {
+      width: 100%;
+      max-width: 370px;
+      max-height: 92vh;
+      overflow-y: auto;
+      background: #FFF;
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+      font-family: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      text-align: center;
+      color: #1A1A2E;
+      box-sizing: border-box;
+    }
+    .om-qr-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .om-qr-head h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 800;
+      color: #1A1A2E;
+    }
+    .om-qr-close {
+      background: #F5F5F7;
+      border: none;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      font-size: 18px;
+      line-height: 1;
+      color: #555;
+      cursor: pointer;
+    }
+    .om-qr-preview-img {
+      width: 100%;
+      max-width: 265px;
+      height: auto;
+      border-radius: 14px;
+      border: 1px solid #F3DCE4;
+      box-shadow: 0 8px 24px rgba(194, 24, 91, 0.14);
+      margin: 4px auto 12px;
+      display: block;
+    }
+    .om-qr-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .om-qr-dl {
+      background: linear-gradient(135deg, #FF3366 0%, #D81B60 100%);
+      color: #FFF;
+      border: none;
+      padding: 11px 10px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+    .om-qr-print {
+      background: #1A1A2E;
+      color: #FFF;
+      border: none;
+      padding: 11px 10px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+    .om-qr-tip {
+      margin: 10px 0 0;
+      font-size: 11px;
+      color: #6B7280;
+      line-height: 1.4;
+    }
+
+    /* Recipient Viral CTA Pill */
+    .om-viral-pill {
+      position: fixed;
+      left: 50%;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(24px);
+      z-index: 9500;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(24, 24, 34, 0.90);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+      border-radius: 999px;
+      padding: 6px 8px 6px 12px;
+      color: #FFFFFF;
+      font-family: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s ease, transform 0.4s ease;
+      max-width: calc(100vw - 24px);
+    }
+    .om-viral-pill.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+    .om-viral-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #FFFFFF;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      letter-spacing: -0.01em;
+    }
+    .om-viral-link b {
+      color: #FF8EA7;
+      font-weight: 800;
+    }
+    .om-viral-close {
+      background: rgba(255, 255, 255, 0.14);
+      border: none;
+      color: #E5E7EB;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      padding: 0;
     }
     .om-ss-toast.is-show {
       opacity: 1;
@@ -792,6 +1029,9 @@
         </button>
       </div>
 
+      <button class="om-ss-btn om-ss-btn-qr" id="om-ss-btn-qr" type="button">
+        <span>🖨️ Printable QR Gift Card (Free)</span>
+      </button>
       <div class="om-ss-footer-row">
         <button class="om-ss-footer-btn" id="om-ss-btn-copy-only" type="button">
           <span>📋 Copy Link Only</span>
@@ -965,8 +1205,8 @@
     // URL synchronization handled directly by requestShortLink & updateUrlAcrossUI
 
     // Automatically request a short link from the Cloudflare Worker if we only have a direct ?d= link
-    async function requestShortLink() {
-      if (cleanUrl && cleanUrl.includes('/s/')) return;
+    async function requestShortLink(force) {
+      if (!force && cleanUrl && cleanUrl.includes('/s/')) return;
       try {
         const payloadData = getDraftPayloadObject();
         if (!payloadData) return;
@@ -986,9 +1226,596 @@
       }
     }
 
-    requestShortLink();
+    const qrBtn = suiteWrap.querySelector('#om-ss-btn-qr');
+    let shortLinkPromise = requestShortLink();
+
+    if (qrBtn) {
+      qrBtn.addEventListener('click', async () => {
+        const origHtml = qrBtn.innerHTML;
+        qrBtn.disabled = true;
+        qrBtn.innerHTML = '<span>⏳ Creating QR Card...</span>';
+        try {
+          if (shortLinkPromise) {
+            await shortLinkPromise;
+          }
+          if (!cleanUrl || (!cleanUrl.includes('/s/') && cleanUrl.length > 180)) {
+            shortLinkPromise = requestShortLink(true);
+            await shortLinkPromise;
+          }
+          if (!cleanUrl || cleanUrl.length > 210) {
+            showToast('⏳ Short link is still loading — please tap again in a second!');
+            return;
+          }
+          const payload = getDraftPayloadObject();
+          const recipName = (payload && (payload.n || payload.name || payload.to || payload.recipient)) || '';
+          openQrCardModal(cleanUrl, category, recipName);
+          trackGrowthEvent('QrCardDownload', { occasion: category }, 'qr_card_generated', { occasion: category }, true);
+        } catch (err) {
+          console.error('QR card error:', err);
+          showToast('Could not generate QR card. Please try again.');
+        } finally {
+          qrBtn.disabled = false;
+          qrBtn.innerHTML = origHtml;
+        }
+      });
+    }
   };
 
+  // ============================================================
+  // PURE-JS ISO/IEC 18004 QR GENERATOR & PRINTABLE KEEPSAKE CARD
+  // (100% client-side, zero external dependencies, zero server storage)
+  // ============================================================
+  const QR_SPEC_M = [
+    null,
+    [16, 10, [16], 0],
+    [28, 16, [28], 7],
+    [44, 26, [44], 7],
+    [64, 18, [32, 32], 7],
+    [86, 24, [43, 43], 7],
+    [108, 16, [27, 27, 27, 27], 7],
+    [124, 18, [31, 31, 31, 31], 0],
+    [154, 22, [38, 38, 39, 39], 0],
+    [182, 22, [36, 36, 36, 37, 37], 0],
+    [216, 26, [43, 43, 43, 43, 44], 0]
+  ];
+  const QR_ALIGN_COORDS = [
+    null,
+    [],
+    [6, 18],
+    [6, 22],
+    [6, 26],
+    [6, 30],
+    [6, 34],
+    [6, 22, 38],
+    [6, 24, 42],
+    [6, 26, 46],
+    [6, 28, 50]
+  ];
+
+  const GF_EXP = new Uint8Array(512);
+  const GF_LOG = new Uint8Array(256);
+  (function initGF() {
+    let x = 1;
+    for (let i = 0; i < 255; i++) {
+      GF_EXP[i] = x;
+      GF_LOG[x] = i;
+      x <<= 1;
+      if (x & 0x100) x ^= 0x11d;
+    }
+    for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+  })();
+
+  function gfMul(a, b) {
+    if (a === 0 || b === 0) return 0;
+    return GF_EXP[GF_LOG[a] + GF_LOG[b]];
+  }
+
+  function rsGeneratorPoly(ecLen) {
+    let poly = [1];
+    for (let i = 0; i < ecLen; i++) {
+      const next = new Array(poly.length + 1).fill(0);
+      const factor = GF_EXP[i];
+      for (let j = 0; j < poly.length; j++) {
+        next[j] ^= poly[j];
+        next[j + 1] ^= gfMul(poly[j], factor);
+      }
+      poly = next;
+    }
+    return poly;
+  }
+
+  function rsComputeEC(data, ecLen) {
+    const gen = rsGeneratorPoly(ecLen);
+    const res = new Array(data.length + ecLen).fill(0);
+    for (let i = 0; i < data.length; i++) res[i] = data[i];
+    for (let i = 0; i < data.length; i++) {
+      const coef = res[i];
+      if (coef !== 0) {
+        for (let j = 0; j < gen.length; j++) {
+          res[i + j] ^= gfMul(gen[j], coef);
+        }
+      }
+    }
+    return res.slice(data.length);
+  }
+
+  function qrFormatBits(mask) {
+    // EC Level M = 00
+    let d = mask << 10;
+    let rem = d;
+    for (let i = 4; i >= 0; i--) {
+      if (rem & (1 << (i + 10))) rem ^= (0x537 << i);
+    }
+    return ((mask << 10) | rem) ^ 0x5412;
+  }
+
+  function qrVersionBits(ver) {
+    let rem = ver << 12;
+    for (let i = 5; i >= 0; i--) {
+      if (rem & (1 << (i + 12))) rem ^= (0x1f25 << i);
+    }
+    return (ver << 12) | rem;
+  }
+
+  function buildQrMatrix(text) {
+    const bytes = new TextEncoder().encode(text);
+    let ver = 0;
+    for (let v = 1; v <= 10; v++) {
+      const capBits = QR_SPEC_M[v][0] * 8;
+      const headerBits = 4 + (v < 10 ? 8 : 16);
+      if (headerBits + bytes.length * 8 <= capBits) {
+        ver = v;
+        break;
+      }
+    }
+    if (!ver) throw new Error('URL too long for QR');
+
+    const [totalData, ecLen, blockSizes, remBits] = QR_SPEC_M[ver];
+    const bits = [];
+    const pushBits = (val, len) => {
+      for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
+    };
+
+    pushBits(0b0100, 4); // Byte mode
+    pushBits(bytes.length, ver < 10 ? 8 : 16);
+    for (let i = 0; i < bytes.length; i++) pushBits(bytes[i], 8);
+
+    const maxBits = totalData * 8;
+    const termLen = Math.min(4, maxBits - bits.length);
+    for (let i = 0; i < termLen; i++) bits.push(0);
+    while (bits.length % 8 !== 0) bits.push(0);
+
+    const dataBytes = [];
+    for (let i = 0; i < bits.length; i += 8) {
+      let b = 0;
+      for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
+      dataBytes.push(b);
+    }
+    const padBytes = [0xec, 0x11];
+    let padIdx = 0;
+    while (dataBytes.length < totalData) {
+      dataBytes.push(padBytes[padIdx % 2]);
+      padIdx++;
+    }
+
+    // Split into RS blocks & interleave
+    const dataBlocks = [];
+    const ecBlocks = [];
+    let offset = 0;
+    for (const bs of blockSizes) {
+      const blk = dataBytes.slice(offset, offset + bs);
+      offset += bs;
+      dataBlocks.push(blk);
+      ecBlocks.push(rsComputeEC(blk, ecLen));
+    }
+
+    const finalBytes = [];
+    const maxDataLen = Math.max(...blockSizes);
+    for (let i = 0; i < maxDataLen; i++) {
+      for (const blk of dataBlocks) {
+        if (i < blk.length) finalBytes.push(blk[i]);
+      }
+    }
+    for (let i = 0; i < ecLen; i++) {
+      for (const blk of ecBlocks) {
+        if (i < blk.length) finalBytes.push(blk[i]);
+      }
+    }
+
+    const codeBits = [];
+    for (const b of finalBytes) {
+      for (let i = 7; i >= 0; i--) codeBits.push((b >> i) & 1);
+    }
+    for (let i = 0; i < remBits; i++) codeBits.push(0);
+
+    const size = ver * 4 + 17;
+    const mat = Array.from({ length: size }, () => new Int8Array(size));
+    const fn = Array.from({ length: size }, () => new Uint8Array(size));
+
+    function setFn(r, c, dark) {
+      if (r >= 0 && r < size && c >= 0 && c < size) {
+        mat[r][c] = dark ? 1 : 0;
+        fn[r][c] = 1;
+      }
+    }
+
+    function drawFinder(r0, c0) {
+      for (let dr = -1; dr <= 7; dr++) {
+        for (let dc = -1; dc <= 7; dc++) {
+          const r = r0 + dr, c = c0 + dc;
+          if (r < 0 || r >= size || c < 0 || c >= size) continue;
+          const dark = (dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6) &&
+            (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+          setFn(r, c, dark);
+        }
+      }
+    }
+
+    drawFinder(0, 0);
+    drawFinder(0, size - 7);
+    drawFinder(size - 7, 0);
+
+    // Alignment patterns
+    const coords = QR_ALIGN_COORDS[ver];
+    for (const ar of coords) {
+      for (const ac of coords) {
+        if ((ar <= 8 && ac <= 8) || (ar <= 8 && ac >= size - 9) || (ar >= size - 9 && ac <= 8)) continue;
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            const dark = Math.abs(dr) === 2 || Math.abs(dc) === 2 || (dr === 0 && dc === 0);
+            setFn(ar + dr, ac + dc, dark);
+          }
+        }
+      }
+    }
+
+    // Timing patterns
+    for (let i = 8; i < size - 8; i++) {
+      const dark = i % 2 === 0;
+      if (!fn[6][i]) setFn(6, i, dark);
+      if (!fn[i][6]) setFn(i, 6, dark);
+    }
+
+    // Dark module + reserve format info
+    setFn(size - 8, 8, true);
+    for (let i = 0; i < 9; i++) {
+      if (!fn[8][i]) setFn(8, i, false);
+      if (!fn[i][8]) setFn(i, 8, false);
+    }
+    for (let i = 0; i < 8; i++) {
+      if (!fn[8][size - 1 - i]) setFn(8, size - 1 - i, false);
+      if (!fn[size - 1 - i][8]) setFn(size - 1 - i, 8, false);
+    }
+
+    // Version info for ver >= 7
+    if (ver >= 7) {
+      const vbits = qrVersionBits(ver);
+      for (let i = 0; i < 18; i++) {
+        const dark = ((vbits >> i) & 1) === 1;
+        const a = Math.floor(i / 3);
+        const b = i % 3;
+        setFn(a, size - 11 + b, dark);
+        setFn(size - 11 + b, a, dark);
+      }
+    }
+
+    // Place data bits in zig-zag
+    let bitIdx = 0;
+    let upward = true;
+    for (let col = size - 1; col >= 1; col -= 2) {
+      if (col === 6) col--;
+      for (let step = 0; step < size; step++) {
+        const r = upward ? (size - 1 - step) : step;
+        for (let dx = 0; dx < 2; dx++) {
+          const c = col - dx;
+          if (!fn[r][c]) {
+            mat[r][c] = (bitIdx < codeBits.length ? codeBits[bitIdx] : 0);
+            bitIdx++;
+          }
+        }
+      }
+      upward = !upward;
+    }
+
+    const maskPreds = [
+      (r, c) => (r + c) % 2 === 0,
+      (r) => r % 2 === 0,
+      (r, c) => c % 3 === 0,
+      (r, c) => (r + c) % 3 === 0,
+      (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+      (r, c) => ((r * c) % 2 + (r * c) % 3) === 0,
+      (r, c) => (((r * c) % 2 + (r * c) % 3) % 2) === 0,
+      (r, c) => (((r + c) % 2 + (r * c) % 3) % 2) === 0
+    ];
+
+    function applyFormat(grid, m) {
+      const fmt = qrFormatBits(m);
+      for (let i = 0; i < 15; i++) {
+        const dark = ((fmt >> (14 - i)) & 1) ? 1 : 0;
+        if (i < 6) grid[8][i] = dark;
+        else if (i === 6) grid[8][7] = dark;
+        else if (i === 7) grid[8][8] = dark;
+        else if (i === 8) grid[7][8] = dark;
+        else grid[14 - i][8] = dark;
+
+        if (i < 7) grid[size - 1 - i][8] = dark;
+        else grid[8][size - 15 + i] = dark;
+      }
+    }
+
+    function scoreGrid(grid) {
+      let pen = 0;
+      for (let r = 0; r < size; r++) {
+        let run = 1;
+        for (let c = 1; c < size; c++) {
+          if (grid[r][c] === grid[r][c - 1]) {
+            run++;
+            if (run === 5) pen += 3;
+            else if (run > 5) pen += 1;
+          } else run = 1;
+        }
+      }
+      for (let c = 0; c < size; c++) {
+        let run = 1;
+        for (let r = 1; r < size; r++) {
+          if (grid[r][c] === grid[r - 1][c]) {
+            run++;
+            if (run === 5) pen += 3;
+            else if (run > 5) pen += 1;
+          } else run = 1;
+        }
+      }
+      for (let r = 0; r < size - 1; r++) {
+        for (let c = 0; c < size - 1; c++) {
+          const v = grid[r][c];
+          if (v === grid[r][c + 1] && v === grid[r + 1][c] && v === grid[r + 1][c + 1]) pen += 3;
+        }
+      }
+      let darkCount = 0;
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (grid[r][c]) darkCount++;
+        }
+      }
+      const pct = (darkCount * 100) / (size * size);
+      pen += Math.floor(Math.abs(pct - 50) / 5) * 10;
+      return pen;
+    }
+
+    let bestMask = 0;
+    let bestScore = Infinity;
+    let bestGrid = null;
+
+    for (let m = 0; m < 8; m++) {
+      const pred = maskPreds[m];
+      const testGrid = mat.map((row, r) => row.map((val, c) => fn[r][c] ? val : (pred(r, c) ? (val ^ 1) : val)));
+      applyFormat(testGrid, m);
+      const s = scoreGrid(testGrid);
+      if (s < bestScore) {
+        bestScore = s;
+        bestMask = m;
+        bestGrid = testGrid;
+      }
+    }
+    return bestGrid;
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function renderQrCardDataUrl(targetUrl, category, recipientName) {
+    const grid = buildQrMatrix(targetUrl);
+    const W = 900, H = 1260;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    // Soft cream-blush keepsake card background
+    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, '#FFF9FB');
+    bgGrad.addColorStop(1, '#FFF0F5');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle outer border
+    ctx.strokeStyle = '#F5C2D1';
+    ctx.lineWidth = 4;
+    drawRoundedRect(ctx, 28, 28, W - 56, H - 56, 36);
+    ctx.stroke();
+
+    // Inner dashed stationery frame
+    ctx.save();
+    ctx.setLineDash([10, 10]);
+    ctx.strokeStyle = 'rgba(226, 59, 103, 0.25)';
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, 48, 48, W - 96, H - 96, 28);
+    ctx.stroke();
+    ctx.restore();
+
+    const OCC_LABELS = {
+      birthday: 'BIRTHDAY SURPRISE',
+      girlfriend: 'SPECIAL SURPRISE',
+      apology: 'FROM THE HEART',
+      anniversary: 'ANNIVERSARY KEEPSAKE',
+      friendship: 'BEST FRIEND PASS',
+      puzzle: 'SECRET PUZZLE',
+      surprise: 'SECRET SURPRISE'
+    };
+    const pillText = OCC_LABELS[category] || 'A SPECIAL SURPRISE';
+
+    // Top occasion pill
+    ctx.fillStyle = '#FFE4EC';
+    drawRoundedRect(ctx, (W - 380) / 2, 105, 380, 52, 26);
+    ctx.fill();
+    ctx.fillStyle = '#C2185B';
+    ctx.font = '700 22px Outfit, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pillText, W / 2, 132);
+
+    // Title
+    ctx.fillStyle = '#1A1A2E';
+    ctx.font = '700 50px Georgia, serif';
+    const cleanName = (recipientName || '').trim();
+    const heading = cleanName ? `For ${cleanName.slice(0, 18)}` : 'Scan To Unwrap';
+    ctx.fillText(heading, W / 2, 222);
+
+    ctx.fillStyle = '#6B5B6E';
+    ctx.font = '500 24px Outfit, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.fillText('Someone handcrafted a private gift link for you', W / 2, 275);
+
+    // White QR Card Box with quiet zone
+    const boxSize = 540;
+    const boxX = (W - boxSize) / 2;
+    const boxY = 335;
+    ctx.save();
+    ctx.shadowColor = 'rgba(194, 24, 91, 0.16)';
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetY = 12;
+    ctx.fillStyle = '#FFFFFF';
+    drawRoundedRect(ctx, boxX, boxY, boxSize, boxSize, 32);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = '#F7D4E0';
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, boxX, boxY, boxSize, boxSize, 32);
+    ctx.stroke();
+
+    // Draw QR modules with generous quiet zone
+    const modules = grid.length;
+    const quiet = 4;
+    const cell = (boxSize - 64) / (modules + quiet * 2);
+    const startX = boxX + 32 + quiet * cell;
+    const startY = boxY + 32 + quiet * cell;
+    ctx.fillStyle = '#1A1A2E';
+    for (let r = 0; r < modules; r++) {
+      for (let c = 0; c < modules; c++) {
+        if (grid[r][c]) {
+          ctx.fillRect(
+            Math.floor(startX + c * cell),
+            Math.floor(startY + r * cell),
+            Math.ceil(cell),
+            Math.ceil(cell)
+          );
+        }
+      }
+    }
+
+    // Instructions below QR
+    ctx.fillStyle = '#E23B67';
+    ctx.font = '700 28px Outfit, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.fillText('Open Phone Camera & Scan', W / 2, 945);
+
+    ctx.fillStyle = '#4A4A6A';
+    ctx.font = '600 21px Outfit, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    const shortDisplay = targetUrl.replace(/^https?:\/\//, '');
+    ctx.fillText(shortDisplay, W / 2, 995);
+
+    // Cut / Keepsake note
+    ctx.fillStyle = '#8A8AA3';
+    ctx.font = '500 19px Outfit, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.fillText('Print & tuck inside a gift box, bouquet, or chocolate bar', W / 2, 1055);
+
+    // Bottom Brand Footer
+    ctx.strokeStyle = 'rgba(226, 59, 103, 0.18)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(220, 1118);
+    ctx.lineTo(W - 220, 1118);
+    ctx.stroke();
+
+    const bx = (W / 2) - 115;
+    const by = 1146;
+    ctx.fillStyle = '#18181B';
+    drawRoundedRect(ctx, bx, by, 38, 38, 10);
+    ctx.fill();
+    // Exact 0.5x scaled Icon 4A ribbon mark
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bx + 13, by + 24);
+    ctx.bezierCurveTo(bx + 10, by + 20, bx + 10, by + 14, bx + 16, by + 12);
+    ctx.bezierCurveTo(bx + 22, by + 10, bx + 27, by + 14, bx + 24, by + 19);
+    ctx.bezierCurveTo(bx + 21, by + 24, bx + 14, by + 23, bx + 13, by + 18);
+    ctx.bezierCurveTo(bx + 12, by + 13, bx + 20, by + 11, bx + 25, by + 14);
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#1A1A2E';
+    ctx.font = '700 24px Outfit, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.fillText('cherishly.in', (W / 2) - 66, 1166);
+
+    return canvas.toDataURL('image/png');
+  }
+
+  function openQrCardModal(targetUrl, category, recipientName) {
+    const dataUrl = renderQrCardDataUrl(targetUrl, category, recipientName);
+    let modal = document.getElementById('om-qr-card-modal');
+    if (modal) modal.remove();
+
+    modal = document.createElement('div');
+    modal.id = 'om-qr-card-modal';
+    modal.className = 'om-qr-backdrop';
+    modal.innerHTML = `
+      <div class="om-qr-box">
+        <div class="om-qr-head">
+          <h3>🖨️ Your Printable QR Gift Card</h3>
+          <button type="button" class="om-qr-close" id="om-qr-close" aria-label="Close">&times;</button>
+        </div>
+        <img src="${dataUrl}" alt="Printable Cherishly QR Gift Card" class="om-qr-preview-img" />
+        <div class="om-qr-actions">
+          <a href="${dataUrl}" download="Cherishly-QR-Gift-Card.png" class="om-qr-dl" id="om-qr-dl-btn">⬇️ Save Card</a>
+          <button type="button" class="om-qr-print" id="om-qr-print-btn">🖨️ Print Card</button>
+        </div>
+        <p class="om-qr-tip">Tip: Save to your phone or print &amp; slip it inside a gift box, bouquet, or chocolate!</p>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const closeModal = () => modal.remove();
+    modal.querySelector('#om-qr-close').addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    modal.querySelector('#om-qr-dl-btn').addEventListener('click', () => {
+      showToast('📥 Downloading QR Gift Card...');
+    });
+
+    modal.querySelector('#om-qr-print-btn').addEventListener('click', () => {
+      const pw = window.open('', '_blank');
+      if (pw) {
+        pw.document.write('<!DOCTYPE html><html><head><title>Cherishly QR Gift Card</title><style>body{margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#fff;}img{max-width:460px;width:90%;height:auto;border-radius:12px;}</style></head><body><img src="' + dataUrl + '" onload="setTimeout(function(){window.print();},200)"/></body></html>');
+        pw.document.close();
+      } else {
+        window.print();
+      }
+    });
+
+    // Trigger instant auto-download on desktop/Android cleanly
+    try {
+      const autoA = document.createElement('a');
+      autoA.href = dataUrl;
+      autoA.download = 'Cherishly-QR-Gift-Card.png';
+      document.body.appendChild(autoA);
+      autoA.click();
+      autoA.remove();
+    } catch (e) {}
+  }
   // ============================================================
   // SECURE ENCRYPTED ADMIN AUTHENTICATION (Single-Session Only)
   // ============================================================
@@ -1039,11 +1866,30 @@
     const OriginalRazorpay = window.Razorpay;
 
     window.Razorpay = function (options) {
-      // Mark session as generated on successful payment
+      const category = detectCategory();
+      // Mark session as generated & fire Purchase on genuine payment
       if (options && typeof options.handler === 'function') {
         const origHandler = options.handler;
         options.handler = function(res) {
           sessionStorage.setItem('cherishly_just_generated', '1');
+          const pid = res && res.razorpay_payment_id ? String(res.razorpay_payment_id) : ('ch_' + Date.now());
+          const isRealCustomer = !isAdmin() && !pid.startsWith('pay_adm_');
+          if (isRealCustomer && !sessionStorage.getItem('ch_tracked_pid_' + pid)) {
+            sessionStorage.setItem('ch_tracked_pid_' + pid, '1');
+            trackGrowthEvent('Purchase', {
+              _eventID: pid,
+              value: 49.00,
+              currency: 'INR',
+              content_name: category,
+              content_type: 'product',
+              contents: [{ id: category, quantity: 1 }]
+            }, 'purchase', {
+              transaction_id: pid,
+              value: 49.00,
+              currency: 'INR',
+              items: [{ item_id: category, item_name: category, price: 49.00, quantity: 1 }]
+            });
+          }
           origHandler(res);
         };
       }
@@ -1066,6 +1912,21 @@
             }, 300);
             return;
           }
+        }
+        if (!window._chTrackedCheckoutOpen) {
+          window._chTrackedCheckoutOpen = true;
+          setTimeout(() => { window._chTrackedCheckoutOpen = false; }, 3000);
+          trackGrowthEvent('InitiateCheckout', {
+            content_name: category,
+            content_type: 'product',
+            value: 49.00,
+            currency: 'INR',
+            num_items: 1
+          }, 'begin_checkout', {
+            currency: 'INR',
+            value: 49.00,
+            items: [{ item_id: category, item_name: category, price: 49.00, quantity: 1 }]
+          });
         }
         return originalOpen();
       };
@@ -1365,10 +2226,69 @@
     });
   }
 
+  function initRecipientViralPill() {
+    if (!isRecipientMode()) return;
+    if (sessionStorage.getItem('ch_viral_dismissed') === '1') return;
+    if (document.getElementById('om-viral-pill')) return;
+
+    const category = detectCategory();
+    const pill = document.createElement('div');
+    pill.id = 'om-viral-pill';
+    pill.className = 'om-viral-pill';
+    const targetHref = 'https://www.cherishly.in/?utm_source=recipient_viral&utm_medium=gift_pill&utm_campaign=' + encodeURIComponent(category);
+
+    pill.innerHTML = `
+      <a href="${targetHref}" target="_blank" rel="noopener" class="om-viral-link" id="om-viral-cta-link">
+        <span>✨ Loved this? <b>Make a surprise like this &rarr;</b></span>
+      </a>
+      <button type="button" class="om-viral-close" id="om-viral-close" aria-label="Hide">&times;</button>
+    `;
+    document.body.appendChild(pill);
+
+    pill.querySelector('#om-viral-cta-link').addEventListener('click', () => {
+      trackGrowthEvent('RecipientViralClick', { from_occasion: category }, 'recipient_viral_click', { occasion: category }, true);
+    });
+    pill.querySelector('#om-viral-close').addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      sessionStorage.setItem('ch_viral_dismissed', '1');
+      pill.classList.remove('is-visible');
+      setTimeout(() => { if (pill.parentNode) pill.remove(); }, 400);
+    });
+
+    function isAnyRevealVisible() {
+      const expiredVisible = Array.from(document.querySelectorAll('[id$="-expired"], [class*="-expired"]')).some(el => el.offsetParent !== null);
+      if (expiredVisible) return false;
+      const finaleEls = document.querySelectorAll('[id*="finale"], [id*="forgiven"], [id*="final-card"], [id*="celebration-view"], [id*="letter-paper"], [id*="letter-stage"]');
+      return Array.from(finaleEls).some(el => {
+        if (!el) return false;
+        const st = window.getComputedStyle(el);
+        return st.display !== 'none' && st.visibility !== 'hidden' && el.offsetHeight > 0;
+      });
+    }
+
+    let revealed = false;
+    const showPill = () => {
+      if (revealed || sessionStorage.getItem('ch_viral_dismissed') === '1') return;
+      const expiredVisible = Array.from(document.querySelectorAll('[id$="-expired"], [class*="-expired"]')).some(el => el.offsetParent !== null);
+      if (expiredVisible) return;
+      revealed = true;
+      pill.classList.add('is-visible');
+      clearInterval(pollTimer);
+    };
+
+    const pollTimer = setInterval(() => {
+      if (isAnyRevealVisible()) showPill();
+    }, 1500);
+
+    // Fallback reveal after 11 seconds (e.g. Puzzle or users still reading)
+    setTimeout(showPill, 11000);
+  }
   function observeModals() {
     wrapRazorpay();
     injectAdminIntoModals();
     closeStuckModalsOnLoad();
+    initRecipientViralPill();
 
     const modalIds = [
       'om-bday-share-modal',
@@ -1431,6 +2351,18 @@
       });
 
       observer.observe(modal, { attributes: true, attributeFilter: ['class', 'style'] });
+    });
+
+    // Observe paywall/unlock modals so AddToCart fires regardless of how the paywall opens
+    document.querySelectorAll('[id*="unlock-modal"], [class*="unlock-modal"], [id*="paywall"]').forEach(um => {
+      if (um._omAtcObs) return;
+      um._omAtcObs = true;
+      const uObs = new MutationObserver(() => {
+        const st = window.getComputedStyle(um);
+        const visible = um.classList.contains('is-open') || (st.display !== 'none' && st.visibility !== 'hidden');
+        if (visible) trackAddToCartOnce();
+      });
+      uObs.observe(um, { attributes: true, attributeFilter: ['class', 'style'] });
     });
 
   }
