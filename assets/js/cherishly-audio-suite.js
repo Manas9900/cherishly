@@ -727,10 +727,12 @@
 
           mediaRecorder.onstop = function () {
             stream.getTracks().forEach(function (track) { track.stop(); });
+            duckBackgroundMusic(false);
             var blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
             saveRecordedBlob(blob);
           };
 
+          duckBackgroundMusic(true);
           mediaRecorder.start(250);
           recSeconds = 0;
           timerEl.textContent = '0:00';
@@ -764,6 +766,8 @@
 
       if (mediaRecorder && mediaRecorder.state !== 'inactive') {
         mediaRecorder.stop();
+      } else {
+        duckBackgroundMusic(false);
       }
     }
 
